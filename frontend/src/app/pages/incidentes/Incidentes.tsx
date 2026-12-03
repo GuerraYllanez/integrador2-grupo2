@@ -15,6 +15,9 @@ interface Ticket {
   id_asignado_a: number | null;
   nombre_responsable: string | null;
   nivel_soporte: string | null;
+  jira_key?: string | null;
+  jira_url?: string | null;
+  github_url?: string | null;
 }
 
 interface CatalogoEstado {
@@ -782,13 +785,14 @@ export default function Incidentes() {
               <th style={{ padding: "12px" }}>Estado</th>
               <th style={{ padding: "12px" }}>Asignado a</th>
               <th style={{ padding: "12px" }}>SLA restante</th>
+              <th style={{ padding: "12px" }}>Enlaces</th>
             </tr>
           </thead>
           <tbody>
             {loading ? (
               <tr>
                 <td
-                  colSpan={7}
+                  colSpan={8}
                   style={{ padding: "18px", textAlign: "center" }}
                 >
                   Cargando incidentes...
@@ -797,7 +801,7 @@ export default function Incidentes() {
             ) : filteredTickets.length === 0 ? (
               <tr>
                 <td
-                  colSpan={7}
+                  colSpan={8}
                   style={{ padding: "18px", textAlign: "center", color: "#64748b" }}
                 >
                   {hayFiltrosActivos
@@ -917,6 +921,11 @@ export default function Incidentes() {
                       >
                         SLA base: {t.tiempo_sla_minutos} min
                       </div>
+                    </td>
+                    <td style={{ padding: "12px", whiteSpace: "nowrap" }}>
+                      {t.jira_url && <a href={t.jira_url} target="_blank" rel="noreferrer">Jira {t.jira_key}</a>}
+                      {t.jira_url && t.github_url && <span> · </span>}
+                      {t.github_url && <a href={t.github_url} target="_blank" rel="noreferrer">GitHub</a>}
                     </td>
                   </tr>
                 );
