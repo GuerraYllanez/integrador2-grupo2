@@ -8,6 +8,7 @@ import org.springframework.web.client.RestClient;
 import org.springframework.util.StringUtils;
 
 import java.util.HashMap;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -46,8 +47,20 @@ public class IncidentIntegrationsService {
 
     public void updateStatus(String jiraKey, String githubIssueUrl, String status) {
         requireConfigured();
-        transitionJira(jiraKey, status);
-        updateGithub(githubIssueUrl, status);
+        List<String> errors = new ArrayList<>();
+        try {
+            transitionJira(jiraKey, status);
+        } catch (RuntimeException ex) {
+            errors.add("Jira: " + readableError(ex));
+        }
+        try {
+            updateGithub(githubIssueUrl, status);
+        } catch (RuntimeException ex) {
+            errors.add("GitHub: " + readableError(ex));
+        }
+        if (!errors.isEmpty()) {
+            throw new IllegalStateException("No se pudo sincronizar el estado '" + status + "'. " + String.join(" | ", errors));
+        }
     }
 
     private String createJira(String code, String title, String module, String description, String priority) {
@@ -169,4 +182,10 @@ public class IncidentIntegrationsService {
                 .replace("ó", "o").replace("ú", "u");
     }
     private static boolean blank(String value) { return value == null || value.isBlank(); }
+
+    private String readableError(RuntimeException ex) {
+        String message = ex.getMessage();
+        if (message == null || message.isBlank()) return ex.getClass().getSimpleName();
+        return message.length() > 400 ? message.substring(0, 400) : message;
+    }
 }
