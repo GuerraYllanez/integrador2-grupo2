@@ -315,6 +315,17 @@ CREATE TABLE IF NOT EXISTS ticket (
   CONSTRAINT fk_ticket_asignado FOREIGN KEY (id_asignado_a) REFERENCES asignado_a(id_asignado_a)
 );
 
+-- Referencias a los tickets creados en Jira y GitHub. Para bases existentes,
+-- ejecutar este CREATE TABLE también como migración antes de desplegar el backend.
+CREATE TABLE IF NOT EXISTS ticket_integracion (
+  id_ticket INT PRIMARY KEY,
+  jira_key VARCHAR(40) NOT NULL UNIQUE,
+  jira_url VARCHAR(500) NOT NULL,
+  github_url VARCHAR(500) NOT NULL,
+  CONSTRAINT fk_ticket_integracion_ticket FOREIGN KEY (id_ticket)
+    REFERENCES ticket(id_ticket) ON DELETE CASCADE
+);
+
 INSERT IGNORE INTO estado_ticket (id_estado, nombre_estado) VALUES
   (1, 'Abierto'), (2, 'En Progreso'), (3, 'Resuelto'), (4, 'Cerrado');
 
