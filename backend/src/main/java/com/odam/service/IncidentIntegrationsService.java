@@ -11,6 +11,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 /** Creates incidents in Jira and GitHub and mirrors subsequent status changes. */
 @Service
@@ -86,7 +87,7 @@ public class IncidentIntegrationsService {
         Object fields = issue == null ? null : issue.get("fields");
         Object currentStatus = fields instanceof Map<?, ?> f ? f.get("status") : null;
         Object currentName = currentStatus instanceof Map<?, ?> s ? s.get("name") : null;
-        if (currentName != null && sameJiraStatus(currentName.toString(), status)) return;
+        if (currentName != null && matchesJiraStatus(currentName.toString(), status)) return;
         Map<?, ?> response = http.get().uri(base + "/transitions").headers(h -> h.setBasicAuth(jiraEmail, jiraToken))
                 .retrieve().body(Map.class);
         Object rawTransitions = response == null ? null : response.get("transitions");
@@ -95,7 +96,7 @@ public class IncidentIntegrationsService {
                 .filter(t -> {
                     Object to = t.get("to");
                     String name = to instanceof Map<?, ?> m ? String.valueOf(m.get("name")) : "";
-                    return normalizedStatus(status).equals(normalizedStatus(name));
+                    return matchesJiraStatus(name, status);
                 }).findFirst().orElseThrow(() -> new IllegalStateException(
                         "Jira no ofrece una transición al estado '" + status + "' para " + key + ". Configure el flujo de trabajo de Jira."));
         http.post().uri(base + "/transitions").headers(h -> h.setBasicAuth(jiraEmail, jiraToken))
@@ -136,8 +137,19 @@ public class IncidentIntegrationsService {
             throw new IllegalStateException("Configuración inválida: JIRA_URL debe ser HTTPS y GITHUB_REPOSITORY debe tener formato propietario/repositorio.");
         }
     }
-    private boolean sameJiraStatus(String current, String target) {
-        return normalizedStatus(current).equals(normalizedStatus(target));
+    private boolean matchesJiraStatus(String jiraStatus, String odamStatus) {
+        String current = compactStatus(jiraStatus);
+        String configuredTarget = compactStatus(normalizedStatus(odamStatus));
+        if (current.equals(configuredTarget)) return true;
+
+        Set<String> aliases = switch (odamStatus.toLowerCase(Locale.ROOT)) {
+            case "abierto" -> Set.of("open", "abierto", "abierta", "todo", "porhacer", "tareasporhacer", "backlog");
+            case "en progreso" -> Set.of("inprogress", "enprogreso", "encurso", "doing", "workinprogress");
+            case "resuelto" -> Set.of("resolved", "resuelto", "resuelta", "done", "complete", "completed", "finalizado", "finalizada");
+            case "cerrado" -> Set.of("closed", "cerrado", "cerrada", "done", "complete", "completed", "finalizado", "finalizada");
+            default -> Set.of();
+        };
+        return aliases.contains(current) || aliases.contains(configuredTarget);
     }
 
     private String normalizedStatus(String status) {
@@ -148,7 +160,13 @@ public class IncidentIntegrationsService {
             case "cerrado" -> jiraClosedStatus;
             default -> status;
         };
-        return StringUtils.trimAllWhitespace(configured).toLowerCase(Locale.ROOT);
+        return compactStatus(configured);
+    }
+
+    private String compactStatus(String status) {
+        return StringUtils.trimAllWhitespace(status).toLowerCase(Locale.ROOT)
+                .replace("á", "a").replace("é", "e").replace("í", "i")
+                .replace("ó", "o").replace("ú", "u");
     }
     private static boolean blank(String value) { return value == null || value.isBlank(); }
 }
