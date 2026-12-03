@@ -26,10 +26,10 @@ public class IncidentIntegrationsService {
     @Value("${integrations.jira.issue-type:Task}") private String jiraIssueType;
     @Value("${integrations.github.token:}") private String githubToken;
     @Value("${integrations.github.repository:}") private String githubRepository;
-    @Value("${integrations.jira.status.open:To Do}") private String jiraOpenStatus;
-    @Value("${integrations.jira.status.in-progress:In Progress}") private String jiraInProgressStatus;
-    @Value("${integrations.jira.status.resolved:Done}") private String jiraResolvedStatus;
-    @Value("${integrations.jira.status.closed:Done}") private String jiraClosedStatus;
+    @Value("${integrations.jira.status.open:Tareas por hacer}") private String jiraOpenStatus;
+    @Value("${integrations.jira.status.in-progress:En curso}") private String jiraInProgressStatus;
+    @Value("${integrations.jira.status.resolved:En revisión}") private String jiraResolvedStatus;
+    @Value("${integrations.jira.status.closed:Finalizada}") private String jiraClosedStatus;
 
     public boolean isConfigured() {
         return !blank(jiraUrl) && !blank(jiraEmail) && !blank(jiraToken)
@@ -115,6 +115,15 @@ public class IncidentIntegrationsService {
         http.post().uri(base + "/transitions").headers(h -> h.setBasicAuth(jiraEmail, jiraToken))
                 .contentType(MediaType.APPLICATION_JSON).body(Map.of("transition", Map.of("id", match.get("id").toString())))
                 .retrieve().toBodilessEntity();
+        Map<?, ?> updatedIssue = http.get().uri(base + "?fields=status").headers(h -> h.setBasicAuth(jiraEmail, jiraToken))
+                .retrieve().body(Map.class);
+        Object updatedFields = updatedIssue == null ? null : updatedIssue.get("fields");
+        Object updatedStatus = updatedFields instanceof Map<?, ?> f ? f.get("status") : null;
+        Object updatedName = updatedStatus instanceof Map<?, ?> s ? s.get("name") : null;
+        if (updatedName == null || !matchesJiraStatus(updatedName.toString(), status)) {
+            throw new IllegalStateException("Jira aceptó la transición, pero el estado actual de " + key
+                    + " sigue siendo '" + (updatedName == null ? "desconocido" : updatedName) + "'.");
+        }
     }
 
     private void updateGithub(String issueUrl, String status) {
@@ -123,7 +132,7 @@ public class IncidentIntegrationsService {
                 || !"issues".equals(parts[2]) || !parts[3].matches("\\d+")) {
             throw new IllegalStateException("Enlace de issue de GitHub inválido: " + issueUrl);
         }
-        String state = status.equalsIgnoreCase("Resuelto") || status.equalsIgnoreCase("Cerrado") ? "closed" : "open";
+        String state = status.equalsIgnoreCase("Cerrado") ? "closed" : "open";
         String endpoint = "https://api.github.com/repos/" + parts[0] + "/" + parts[1] + "/issues/" + parts[3];
         Map<?, ?> issue = http.get().uri(endpoint).headers(this::githubHeaders).retrieve().body(Map.class);
         String body = issue == null || issue.get("body") == null ? "" : issue.get("body").toString();
@@ -136,6 +145,13 @@ public class IncidentIntegrationsService {
         http.patch().uri(endpoint).headers(this::githubHeaders).contentType(MediaType.APPLICATION_JSON)
                 .body(Map.of("state", state, "body", updatedBody))
                 .retrieve().toBodilessEntity();
+        Map<?, ?> updatedIssue = http.get().uri(endpoint).headers(this::githubHeaders).retrieve().body(Map.class);
+        String actualState = updatedIssue == null ? "" : String.valueOf(updatedIssue.get("state"));
+        String actualBody = updatedIssue == null || updatedIssue.get("body") == null
+                ? "" : updatedIssue.get("body").toString();
+        if (!state.equalsIgnoreCase(actualState) || !actualBody.contains(statusLine)) {
+            throw new IllegalStateException("GitHub no confirmó el estado '" + status + "' en " + issueUrl + ".");
+        }
     }
 
     private void githubHeaders(HttpHeaders headers) {
@@ -158,7 +174,7 @@ public class IncidentIntegrationsService {
         Set<String> aliases = switch (odamStatus.toLowerCase(Locale.ROOT)) {
             case "abierto" -> Set.of("open", "abierto", "abierta", "todo", "porhacer", "tareasporhacer", "backlog");
             case "en progreso" -> Set.of("inprogress", "enprogreso", "encurso", "doing", "workinprogress");
-            case "resuelto" -> Set.of("resolved", "resuelto", "resuelta", "done", "complete", "completed", "finalizado", "finalizada");
+            case "resuelto" -> Set.of("resolved", "resuelto", "resuelta", "inreview", "enrevision", "review");
             case "cerrado" -> Set.of("closed", "cerrado", "cerrada", "done", "complete", "completed", "finalizado", "finalizada");
             default -> Set.of();
         };
