@@ -311,8 +311,15 @@ export default function Incidentes() {
 
       if (!res.ok) {
         const msg = await res.text();
+        let detail = msg;
+        try {
+          const parsed = JSON.parse(msg) as { error?: string; message?: string };
+          detail = parsed.error || parsed.message || msg;
+        } catch {
+          // La respuesta puede ser texto plano del proxy o del servidor.
+        }
         throw new Error(
-          msg || `No se pudo actualizar ${ticket.codigo} (HTTP ${res.status})`
+          detail || `No se pudo actualizar ${ticket.codigo} (HTTP ${res.status})`
         );
       }
 
@@ -341,10 +348,9 @@ export default function Incidentes() {
 
       setSuccessMsg(`Incidente ${ticket.codigo} actualizado correctamente.`);
     } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "Error al actualizar el incidente"
-      );
+      const message = err instanceof Error ? err.message : "Error al actualizar el incidente";
       await cargarTickets(true);
+      setError(message);
     } finally {
       setUpdatingId(null);
     }
