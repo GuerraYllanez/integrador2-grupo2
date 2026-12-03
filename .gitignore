@@ -2,6 +2,7 @@ node_modules/
 dist/
 frontend/.vite/
 backend/target/
+.idea/
 .env
 *.log
 .DS_Store
